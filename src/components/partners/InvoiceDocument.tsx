@@ -1,5 +1,5 @@
 import { bankDetails, company, INVOICE_DUE_HOURS, isPast, ukDateTime } from "@/data/invoicing";
-import { findSlot, getBlock, monthLabel, shortDate, timeLabel } from "@/data/partners";
+import { getBlock, itemDates, monthLabel, shortDate, timeLabel } from "@/data/partners";
 import { invoiceDescription } from "@/lib/partners/describe";
 import { formatPrice, site } from "@/data/site";
 import type { NetBooking, Partner, PartnerInvoice } from "@/lib/partners/store";
@@ -12,11 +12,11 @@ const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZo
 export function InvoiceDocument({ booking, invoice, partner }: { booking: NetBooking; invoice: PartnerInvoice; partner: Partner }) {
   const block = getBlock(booking.blockId)?.label ?? booking.blockId;
   const nets = booking.items.map((i) => {
-    const dates = findSlot(booking.blockId, i.slotKey)?.slot.dates ?? [];
+    const dates = itemDates(booking.blockId, i);
     return {
       key: i.slotKey,
       text: `${i.day} ${timeLabel(i.start)}–${timeLabel(i.end)}, net ${i.net}${i.bowlingMachine ? " + bowling machine" : ""}`,
-      detail: `${i.weeks} week${i.weeks === 1 ? "" : "s"}${dates.length ? `, ${shortDate(dates[0])} – ${shortDate(dates.at(-1)!)}` : ""}`,
+      detail: `${i.weeks} week${i.weeks === 1 ? "" : "s"}${i.dates ? `: ${dates.map(shortDate).join(", ")}` : dates.length ? `, ${shortDate(dates[0])} – ${shortDate(dates.at(-1)!)}` : ""}`,
       pence: i.pricePence,
     };
   });
@@ -24,7 +24,7 @@ export function InvoiceDocument({ booking, invoice, partner }: { booking: NetBoo
   // Monthly: each net's sessions in the invoiced months
   const monthRows = (invoice.months ?? []).flatMap((m) =>
     booking.items.flatMap((i) => {
-      const dates = (findSlot(booking.blockId, i.slotKey)?.slot.dates ?? []).filter((d) => d.startsWith(m));
+      const dates = itemDates(booking.blockId, i).filter((d) => d.startsWith(m));
       if (!dates.length) return [];
       return [{
         key: `${m}${i.slotKey}`,

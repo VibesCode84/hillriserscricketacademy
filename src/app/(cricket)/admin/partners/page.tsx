@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- document links and the CSV are downloads, not pages */
 import Link from "next/link";
-import { documentKinds, getBlock, machineKey, releasedBlocks, requiredDocumentKinds, slotKey, timeLabel } from "@/data/partners";
+import { documentKinds, getBlock, machineKey, releasedBlocks, requiredDocumentKinds, shortDate, slotKey, timeLabel } from "@/data/partners";
 import { formatPrice } from "@/data/site";
 import { getPartnerStore, holds, partnerStorageIsPermanent } from "@/lib/partners/store";
 import { DocumentReview } from "@/components/admin/DocumentReview";
@@ -65,7 +65,7 @@ export default async function AdminPartnersPage() {
                       <td className="px-4 py-3">{p?.orgName ?? "?"}<span className="block text-xs text-ink-muted">{p?.email}</span></td>
                       <td className="px-4 py-3">
                         <span className="font-semibold">{getBlock(b.blockId)?.label}</span>
-                        {b.items.map((i) => <span key={i.slotKey} className="block text-xs">{i.day.slice(0, 3)} {timeLabel(i.start)} net {i.net}{i.bowlingMachine ? " + machine" : ""}{i.ageGroup ? ` (${[i.ageGroup, i.ability, i.gender].join(", ")})` : ""}</span>)}
+                        {b.items.map((i) => <span key={i.slotKey} className="block text-xs">{i.day.slice(0, 3)} {timeLabel(i.start)} net {i.net}{i.bowlingMachine ? " + machine" : ""}{i.dates ? ` · ${i.dates.map(shortDate).join(", ")}` : ""}{i.ageGroup ? ` (${[i.ageGroup, i.ability, i.gender].join(", ")})` : ""}</span>)}
                       </td>
                       <td className="px-4 py-3">{termsLabel(b)}</td>
                       <td className="px-4 py-3 text-right font-semibold">{formatPrice(b.totalPence)}</td>

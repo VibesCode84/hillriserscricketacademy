@@ -142,14 +142,17 @@ export function findSlot(blockId: string, key: string) {
 }
 
 /** Price of booking one net for the whole block, optionally with the bowling machine */
-export const itemPricePence = (s: SlotTemplate, bowlingMachine: boolean) =>
-  s.dates.length * ((s.ratePence ?? PARTNER_RATE_PENCE) + (bowlingMachine ? (s.machinePence ?? BOWLING_MACHINE_PENCE) : 0));
+export const itemPricePence = (s: SlotTemplate, bowlingMachine: boolean, weeks = s.dates.length) =>
+  weeks * ((s.ratePence ?? PARTNER_RATE_PENCE) + (bowlingMachine ? (s.machinePence ?? BOWLING_MACHINE_PENCE) : 0));
+
+/** The session dates a booked net covers: its own `dates` (part of a block, booked in admin) or every week of the slot */
+export const itemDates = (blockId: string, i: { slotKey: string; dates?: string[] }) => i.dates ?? findSlot(blockId, i.slotKey)?.slot.dates ?? [];
 
 /** Price of one net's sessions in each calendar month ("2026-11"), from its weekly dates */
-export function monthlySplit(items: { slotKey: string; pricePence: number; weeks: number }[], blockId: string) {
+export function monthlySplit(items: { slotKey: string; pricePence: number; weeks: number; dates?: string[] }[], blockId: string) {
   const months = new Map<string, { pence: number; firstSession: string }>();
   for (const i of items) {
-    const dates = findSlot(blockId, i.slotKey)?.slot.dates ?? [];
+    const dates = itemDates(blockId, i);
     const perWeek = dates.length ? i.pricePence / dates.length : 0;
     for (const d of dates) {
       const m = d.slice(0, 7);

@@ -147,7 +147,7 @@ for (const [name, make] of [
     assert.ok(lapsed.ok);
     assert.equal((await store.getBooking(r.booking.id))?.status, "expired");
     assert.ok(!(await store.taken(block.id)).has(slotKey(block.id, thu, 2)));
-    assert.ok((await store.reserve({ partnerId: b.id, blockId: block.id, items: [net(thu, 2)], at: OPEN })).ok);
+    assert.ok((await store.reserve({ partnerId: b.id, blockId: block.id, items: [net(thu, 2)] })).ok);
     assert.equal((await store.markInvoicePaid(lapsed.invoice.number)).ok, false); // someone else has the net now
   });
 
@@ -252,6 +252,31 @@ for (const [name, make] of [
     assert.ok(d2.ok);
     await store.invoiceAction(d2.invoice.id, "void");
     assert.equal((await store.listManualInvoices()).length, 1);
+  });
+
+  test(`${name}: admin bookings for part of a block: priced by week, share a net on other weeks, monthly split by their dates`, async () => {
+    const store = make();
+    const { partner: a } = await store.createPartner(partner);
+    const { partner: b } = await store.createPartner({ ...partner, email: "b@example.com" });
+    assert.ok(a && b);
+    const k = slotKey(block.id, thu, 2);
+    const one = await store.reserve({ partnerId: a.id, blockId: block.id, items: [{ slotKey: k, bowlingMachine: false, dates: ["2026-11-26"] }], at: OPEN });
+    assert.ok(one.ok);
+    assert.equal(one.booking.items[0].weeks, 1);
+    assert.equal(one.booking.totalPence, 1880);
+    assert.deepEqual(one.booking.items[0].dates, ["2026-11-26"]);
+    // Another partner can have the same net on other weeks, but not the same week, and not the whole block
+    assert.equal((await store.reserve({ partnerId: b.id, blockId: block.id, items: [{ slotKey: k, bowlingMachine: false, dates: ["2026-11-26", "2026-12-03"] }], at: OPEN })).ok, false);
+    assert.equal((await store.reserve({ partnerId: b.id, blockId: block.id, items: [{ slotKey: k, bowlingMachine: false }], at: OPEN })).ok, false);
+    const two = await store.reserve({ partnerId: b.id, blockId: block.id, items: [{ slotKey: k, bowlingMachine: false, dates: ["2026-12-03", "2026-12-10", "2026-11-01"] }], terms: "monthly", at: OPEN });
+    assert.ok(two.ok);
+    assert.deepEqual(two.booking.items[0].dates, ["2026-12-03", "2026-12-10"]); // dates outside the slot are dropped
+    const inv = await store.approve(two.booking.id);
+    assert.ok(inv.ok && inv.invoice.amountPence === 2 * 1880);
+    // Choosing every week is just a block booking
+    const all = await store.reserve({ partnerId: a.id, blockId: block.id, items: [{ slotKey: slotKey(block.id, thu, 3), bowlingMachine: false, dates: thu.dates }], at: OPEN });
+    assert.ok(all.ok && all.booking.items[0].dates === undefined);
+    assert.equal((await store.reserve({ partnerId: a.id, blockId: block.id, items: [{ slotKey: slotKey(block.id, wed, 1), bowlingMachine: false, dates: ["2027-01-01"] }], at: OPEN })).ok, false);
   });
 
   test(`${name}: partner enquiries are stored and can be marked dealt with`, async () => {

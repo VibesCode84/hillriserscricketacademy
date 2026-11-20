@@ -1,4 +1,4 @@
-import { getBlock, monthInvoiceAt, monthLabel, monthlySplit } from "../../data/partners";
+import { getBlock, itemDates, monthInvoiceAt, monthLabel, monthlySplit, shortDate } from "../../data/partners";
 import type { NetBooking, PartnerInvoice } from "./store";
 
 /** Shared by the server and the partner pages: no server-only imports here */
@@ -22,9 +22,16 @@ export function invoiceDescription(b: NetBooking, inv: PartnerInvoice) {
   if (inv.months?.length) return `${block} — ${inv.months.map(monthLabel).join(" and ")} (monthly, in advance)`;
   if (inv.stage === "balance") return `${block} — balance`;
   if (b.plan === "deposit") return `${block} — deposit`;
+  // Booked in admin for part of the block: name the dates
+  if (b.items.some((i) => i.dates)) {
+    const dates = [...new Set(b.items.flatMap((i) => itemDates(b.blockId, i)))].sort();
+    return dates.length <= 4 ? `${block} — ${dates.map(shortDate).join(", ")}` : `${block} — ${dates.length} weeks, ${shortDate(dates[0])} – ${shortDate(dates.at(-1)!)}`;
+  }
   return `${block} — termly, in advance`;
 }
 
 /** "Termly in advance" / "Monthly in advance" (earlier bookings: "Paid in full" / "Deposit") */
 export const termsLabel = (b: NetBooking) =>
-  b.plan === "monthly" ? "Monthly in advance" : b.plan === "termly" ? "Termly in advance" : b.plan === "deposit" ? "Deposit" : "Paid in full";
+  b.items.some((i) => i.dates) && b.plan !== "monthly"
+    ? "Selected weeks, one invoice"
+    : b.plan === "monthly" ? "Monthly in advance" : b.plan === "termly" ? "Termly in advance" : b.plan === "deposit" ? "Deposit" : "Paid in full";

@@ -9,6 +9,7 @@ import {
   firstInvoiceMonths,
   requiredDocumentKinds,
   getBlock,
+  itemDates,
   itemPricePence,
   londonDate,
   londonTime,
@@ -72,6 +73,8 @@ export type NetBookingItem = {
   end: string;
   net: number;
   weeks: number;
+  /** Only the weeks booked, when fewer than the whole block (booked in admin) */
+  dates?: string[];
   bowlingMachine: boolean;
   /** Who the session is for */
   ageGroup?: string;
@@ -554,7 +557,8 @@ export class PartnerStore {
   reserve(input: {
     partnerId: string;
     blockId: string;
-    items: { slotKey: string; bowlingMachine: boolean; ageGroup?: string; ability?: string; gender?: string }[];
+    /** `dates`: only these weeks of the slot (admin bookings for part of a block); omitted = every week */
+    items: { slotKey: string; bowlingMachine: boolean; ageGroup?: string; ability?: string; gender?: string; dates?: string[] }[];
     machineCoach?: string;
     terms?: PaymentTerms;
     /** For tests: the time to book at */
@@ -565,29 +569,35 @@ export class PartnerStore {
       const block = getBlock(input.blockId);
       if (!block || !input.items.length) return { ok: false, reason: "invalid", message: "Please choose at least one slot." };
       const items: NetBookingItem[] = [];
-      const wanted = new Set<string>();
+      // Each wanted net (and the machine) with the dates it's wanted on
+      const wanted = new Map<string, Set<string>>();
       for (const it of input.items) {
         const found = findSlot(input.blockId, it.slotKey);
         if (!found) return { ok: false, reason: "invalid", message: "One of those slots isn't available to book." };
         const { slot, net } = found;
         const key = slotKey(input.blockId, slot, net);
         if (wanted.has(key)) continue;
-        wanted.add(key);
+        const dates = it.dates ? [...new Set(it.dates)].filter((x) => slot.dates.includes(x)).sort() : slot.dates;
+        if (!dates.length) return { ok: false, reason: "invalid", message: "Please choose at least one week." };
+        wanted.set(key, new Set(dates));
         if (it.bowlingMachine) {
           const m = machineKey(input.blockId, slot);
           if (wanted.has(m)) return { ok: false, reason: "invalid", message: "There is one bowling machine, so it can only go on one net per time slot." };
-          wanted.add(m);
+          wanted.set(m, new Set(dates));
         }
-        items.push({ slotKey: key, day: slot.day, start: slot.start, end: slot.end, net, weeks: slot.dates.length, bowlingMachine: it.bowlingMachine, ageGroup: it.ageGroup, ability: it.ability, gender: it.gender, pricePence: itemPricePence(slot, it.bowlingMachine) });
+        const part = dates.length < slot.dates.length;
+        items.push({ slotKey: key, day: slot.day, start: slot.start, end: slot.end, net, weeks: dates.length, dates: part ? dates : undefined, bowlingMachine: it.bowlingMachine, ageGroup: it.ageGroup, ability: it.ability, gender: it.gender, pricePence: itemPricePence(slot, it.bowlingMachine, dates.length) });
       }
       const clash = new Set<string>();
+      const overlaps = (key: string, dates: string[]) => dates.some((x) => wanted.get(key)?.has(x));
       if (!block.test) {
         for (const b of d.bookings) {
           if (b.blockId !== input.blockId || !holds(b, at)) continue;
           for (const i of b.items) {
-            if (wanted.has(i.slotKey)) clash.add(i.slotKey);
+            const dates = itemDates(input.blockId, i);
+            if (overlaps(i.slotKey, dates)) clash.add(i.slotKey);
             const m = machineKey(input.blockId, i);
-            if (i.bowlingMachine && wanted.has(m)) clash.add(m);
+            if (i.bowlingMachine && overlaps(m, dates)) clash.add(m);
           }
         }
       }
@@ -778,7 +788,8 @@ export class PartnerStore {
       if (!awaiting) return { ok: false, message: "This booking isn't awaiting payment." };
       if (!holds(b)) {
         const others = d.bookings.filter((x) => x.id !== b.id && x.blockId === b.blockId && holds(x));
-        const clash = b.items.some((i) => others.some((o) => o.items.some((j) => j.slotKey === i.slotKey || (i.bowlingMachine && j.bowlingMachine && machineKey(b.blockId, i) === machineKey(b.blockId, j)))));
+        const sameDates = (i: NetBookingItem, j: NetBookingItem) => itemDates(b.blockId, i).some((x) => itemDates(b.blockId, j).includes(x));
+        const clash = b.items.some((i) => others.some((o) => o.items.some((j) => sameDates(i, j) && (j.slotKey === i.slotKey || (i.bowlingMachine && j.bowlingMachine && machineKey(b.blockId, i) === machineKey(b.blockId, j))))));
         if (clash && !getBlock(b.blockId)?.test) return { ok: false, message: "The payment time passed and some of these nets have since been booked by someone else. Please refund the transfer." };
       }
       if (b.status === "expired") b.status = "pending_payment";

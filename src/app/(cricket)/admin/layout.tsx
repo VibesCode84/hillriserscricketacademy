@@ -6,6 +6,7 @@ export const metadata: Metadata = { title: "Admin", robots: { index: false, foll
 const links = [
   { href: "/admin/bookings", label: "Academy" },
   { href: "/admin/partners", label: "Delivery partners" },
+  { href: "/admin/calendar", label: "Net calendar" },
   { href: "/admin/invoices", label: "Invoices" },
 ];
 

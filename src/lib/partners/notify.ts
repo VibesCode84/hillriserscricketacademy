@@ -1,4 +1,4 @@
-import { findSlot, getBlock, shortDate, timeLabel } from "../../data/partners";
+import { getBlock, itemDates, shortDate, timeLabel } from "../../data/partners";
 import { invoiceDescription, termsLabel } from "./describe";
 
 export { invoiceDescription };
@@ -8,9 +8,9 @@ import { getPartnerStore, monthsToInvoice, type NetBooking, type PartnerInvoice 
 /** "Saturday 2:30–3:30pm, net 1 + bowling machine (Under 11, Beginner, Mixed) — 4 weeks, 21 Nov – 12 Dec" */
 export function netLines(b: NetBooking) {
   return b.items.map((i) => {
-    const dates = findSlot(b.blockId, i.slotKey)?.slot.dates ?? [];
+    const dates = itemDates(b.blockId, i);
     const who = i.ageGroup ? ` (${[i.ageGroup, i.ability, i.gender].join(", ")})` : "";
-    const span = dates.length ? `, ${shortDate(dates[0])}${dates.length > 1 ? ` – ${shortDate(dates.at(-1)!)}` : ""}` : "";
+    const span = i.dates ? `: ${dates.map(shortDate).join(", ")}` : dates.length ? `, ${shortDate(dates[0])}${dates.length > 1 ? ` – ${shortDate(dates.at(-1)!)}` : ""}` : "";
     return `${i.day} ${timeLabel(i.start)}–${timeLabel(i.end)}, net ${i.net}${i.bowlingMachine ? " + bowling machine" : ""}${who} — ${i.weeks} week${i.weeks === 1 ? "" : "s"}${span}`;
   });
 }

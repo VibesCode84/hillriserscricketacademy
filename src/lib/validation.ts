@@ -245,6 +245,35 @@ export const draftInvoiceSchema = z.object({
   dueDays: z.number().int().min(0).max(120),
 });
 
+/** Admin: a booking for any weeks of a block (down to one session), for an existing or new partner */
+export const adminBookingSchema = z
+  .object({
+    partnerId: z.string().uuid().optional(),
+    newPartner: z
+      .object({
+        contactName: z.string().trim().min(2, "Please enter a name").max(100),
+        orgName: optionalText(120),
+        email: z.string().trim().email("Please enter a valid email").max(200),
+        phone: optionalText(30),
+      })
+      .optional(),
+    blockId: z.string().min(1).max(60),
+    day: z.enum(["Wednesday", "Thursday", "Saturday", "Sunday"]),
+    starts: z.array(z.string().regex(/^\d{2}:\d{2}$/)).min(1, "Choose at least one time").max(12),
+    net: z.number().int().min(1).max(3),
+    dates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).min(1, "Choose at least one week").max(52),
+    bowlingMachine: z.boolean().default(false),
+    machineCoach: optionalText(100),
+    ageGroup: z.enum(sessionAgeGroups).optional(),
+    ability: z.enum(sessionAbilities).optional(),
+    gender: z.enum(sessionGenders).optional(),
+    terms: z.enum(["termly", "monthly"]).default("termly"),
+    sendInvoice: z.boolean().default(false),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.partnerId && !v.newPartner) ctx.addIssue({ code: "custom", path: ["partnerId"], message: "Choose a partner or add a new one" });
+  });
+
 export const partnerLoginSchema = z.object({
   email: z.string().trim().email("Please enter a valid email").max(200),
   password: z.string().min(1, "Please enter your password").max(200),
