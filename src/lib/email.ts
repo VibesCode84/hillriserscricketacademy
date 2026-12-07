@@ -389,7 +389,7 @@ Booking reference: ${b.reference}
 Before your first session:
 • We'll send you the building access code. Please only share it with those who need it for your sessions.
 • Your attendees must park in the designated car park. Coaches have a separate car park.
-• You set up and pack away the nets and mats.
+• You set up and pack away the nets. Play is directly on the sports hall floor (there are no mats).
 • Upload your coaching documents (qualifications, DBS, safeguarding, insurance) in your account, if you haven't already.
 
 See your bookings and payment history: ${site.url}/partners/account
