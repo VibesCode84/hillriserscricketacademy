@@ -32,6 +32,8 @@ export function invoiceDescription(b: NetBooking, inv: PartnerInvoice) {
 
 /** "Termly in advance" / "Monthly in advance" (earlier bookings: "Paid in full" / "Deposit") */
 export const termsLabel = (b: NetBooking) =>
-  b.items.some((i) => i.dates) && b.plan !== "monthly"
+  b.invoicedSeparately
+    ? "Invoiced separately"
+    : b.items.some((i) => i.dates) && b.plan !== "monthly"
     ? "Selected weeks, one invoice"
     : b.plan === "monthly" ? "Monthly in advance" : b.plan === "termly" ? "Termly in advance" : b.plan === "deposit" ? "Deposit" : "Paid in full";

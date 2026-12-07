@@ -46,7 +46,7 @@ export function CustomerInvoiceDocument({ invoice, customer }: { invoice: Manual
           {invoice.issuedAt && <div><dt className="inline text-ink-muted">Issued: </dt><dd className="inline">{when(invoice.issuedAt)}</dd></div>}
           <div>
             <dt className="inline text-ink-muted">Due: </dt>
-            <dd className="inline font-semibold">{invoice.dueDays === 0 ? "On receipt" : invoice.dueAt ? when(invoice.dueAt) : `${invoice.dueDays} days after issue`}</dd>
+            <dd className="inline font-semibold">{invoice.dueAt && (invoice.dueOn || invoice.dueDays > 0) ? when(invoice.dueAt) : invoice.dueOn ? when(`${invoice.dueOn}T12:00:00Z`) : invoice.dueDays === 0 ? "On receipt" : `${invoice.dueDays} days after issue`}</dd>
           </div>
           {invoice.paidAt && <div><dt className="inline text-ink-muted">Paid: </dt><dd className="inline">{when(invoice.paidAt)}</dd></div>}
         </dl>

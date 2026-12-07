@@ -11,6 +11,7 @@ const TERMS = [
   { days: 7, label: "7 days" },
   { days: 14, label: "14 days" },
   { days: 30, label: "30 days" },
+  { days: -1, label: "By a date…" },
 ];
 const toPence = (v: string) => Math.round(Number(v.replace(/[£,\s]/g, "")) * 100);
 
@@ -21,7 +22,8 @@ export function InvoiceEditor({ customers, invoice }: { customers: Customer[]; i
   const [lines, setLines] = useState<Line[]>(
     invoice?.lines.map((l) => ({ description: l.description, quantity: String(l.quantity), unit: (l.unitPence / 100).toFixed(2) })) ?? [{ description: "", quantity: "1", unit: "" }],
   );
-  const [dueDays, setDueDays] = useState(invoice?.dueDays ?? 14);
+  const [dueDays, setDueDays] = useState(invoice?.dueOn ? -1 : (invoice?.dueDays ?? 14));
+  const [dueOn, setDueOn] = useState(invoice?.dueOn ?? "");
   const [notes, setNotes] = useState(invoice?.notes ?? "");
   const [busy, setBusy] = useState<"" | "save" | "send">("");
   const [error, setError] = useState("");
@@ -34,13 +36,14 @@ export function InvoiceEditor({ customers, invoice }: { customers: Customer[]; i
   const save = async (andSend: boolean) => {
     setError("");
     if (!customerId) return setError("Choose a customer.");
+    if (dueDays === -1 && !dueOn) return setError("Choose the due date.");
     if (valid.length !== lines.filter((l) => l.description || l.unit).length || !valid.length) return setError("Each line needs a description, quantity and price.");
     if (andSend && !window.confirm(`Send this invoice for ${formatPrice(total)}? It will be numbered and emailed to the customer.`)) return;
     setBusy(andSend ? "send" : "save");
     const res = await fetch("/api/admin/invoices", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: invoice?.id, customerId, lines: valid, notes: notes || undefined, dueDays }),
+      body: JSON.stringify({ id: invoice?.id, customerId, lines: valid, notes: notes || undefined, dueDays: dueDays === -1 ? 0 : dueDays, dueOn: dueDays === -1 ? dueOn : undefined }),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !json.ok) {
@@ -74,6 +77,7 @@ export function InvoiceEditor({ customers, invoice }: { customers: Customer[]; i
           <select id="inv-terms" value={dueDays} onChange={(e) => setDueDays(Number(e.target.value))} className="field">
             {TERMS.map((t) => <option key={t.days} value={t.days}>{t.label}</option>)}
           </select>
+          {dueDays === -1 && <input type="date" aria-label="Due date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} className="field" />}
         </div>
       </div>
 

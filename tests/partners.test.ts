@@ -279,6 +279,34 @@ for (const [name, make] of [
     assert.equal((await store.reserve({ partnerId: a.id, blockId: block.id, items: [{ slotKey: slotKey(block.id, wed, 1), bowlingMachine: false, dates: ["2027-01-01"] }], at: OPEN })).ok, false);
   });
 
+  test(`${name}: an invoice can be due by a set date; nets can be booked to invoice separately`, async () => {
+    const store = make();
+    const club = await store.saveCustomer({ name: "Bessborough CC", email: "raj@example.com", contactName: "Raj" });
+    const d = await store.saveDraftInvoice({ customerId: club.id, lines: [{ description: "Balance", quantity: 1, unitPence: 67680 }], dueDays: 0, dueOn: "2027-01-03" });
+    assert.ok(d.ok);
+    const sent = await store.invoiceAction(d.invoice.id, "send", Date.parse("2026-12-07T10:00:00Z"));
+    assert.ok(sent.ok && sent.invoice.dueAt === "2027-01-03T23:59:00.000Z");
+    const late = await store.saveDraftInvoice({ customerId: club.id, lines: [{ description: "x", quantity: 1, unitPence: 100 }], dueDays: 0, dueOn: "2026-12-01" });
+    assert.ok(late.ok);
+    assert.equal((await store.invoiceAction(late.invoice.id, "send", Date.parse("2026-12-07T10:00:00Z"))).ok, false);
+
+    const spring = getBlock("spring-2027")!;
+    const { partner: p } = await store.createPartner({ ...partner, orgName: "Bessborough CC", email: "raj@example.com" });
+    assert.ok(p);
+    const sun = (start: string) => spring.slots.find((x) => x.day === "Sunday" && x.start === start)!;
+    const items = ["14:00", "15:00", "16:00"].flatMap((t) => [1, 2, 3].map((n) => ({ slotKey: slotKey(spring.id, sun(t), n), bowlingMachine: false, dates: ["2027-01-10", "2027-01-17", "2027-01-24", "2027-01-31"] })));
+    const r = await store.reserve({ partnerId: p.id, blockId: spring.id, items });
+    assert.ok(r.ok);
+    const b = await store.bookInvoicedSeparately(r.booking.id);
+    assert.equal(b?.status, "confirmed");
+    assert.equal(b?.invoices, undefined);
+    assert.equal(monthsToInvoice(b!).length, 0);
+    assert.ok((await store.taken(spring.id)).has(slotKey(spring.id, sun("15:00"), 2)));
+    // Still free in February for anyone else
+    const { partner: o } = await store.createPartner({ ...partner, email: "o@example.com" });
+    assert.ok(o && (await store.reserve({ partnerId: o.id, blockId: spring.id, items: [{ slotKey: slotKey(spring.id, sun("15:00"), 2), bowlingMachine: false, dates: ["2027-02-07"] }] })).ok);
+  });
+
   test(`${name}: partner enquiries are stored and can be marked dealt with`, async () => {
     const store = make();
     const e = await store.addEnquiry({ name: "Jo", email: "jo@example.com", message: "Can we talk about Sundays?" });

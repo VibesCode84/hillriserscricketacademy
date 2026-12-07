@@ -426,10 +426,10 @@ ${signOff}
 /** An invoice (or a reminder for it) to a customer such as Eagles Netball Club */
 export async function sendCustomerInvoice(
   c: { name: string; contactName?: string; email: string },
-  inv: { number: string; totalPence: number; dueAt: string; dueDays: number; link: string },
+  inv: { number: string; totalPence: number; dueAt: string; dueDays: number; dueOn?: string; link: string },
   reminder = false,
 ) {
-  const due = inv.dueDays === 0 && !reminder ? "on receipt" : `by ${ukDate(inv.dueAt)}`;
+  const due = inv.dueDays === 0 && !inv.dueOn && !reminder ? "on receipt" : `by ${ukDate(inv.dueAt)}`;
   await send({
     to: c.email,
     subject: reminder ? `Reminder: invoice ${inv.number} for ${formatPrice(inv.totalPence)}` : `Invoice ${inv.number} from HillRisers: ${formatPrice(inv.totalPence)}`,

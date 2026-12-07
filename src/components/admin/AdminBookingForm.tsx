@@ -20,7 +20,7 @@ export function AdminBookingForm({ blocks, partners, defaults }: { blocks: Partn
   const slots = block?.slots.filter((s) => s.day === day) ?? [];
   const allDates = slots[0]?.dates ?? [];
   const [starts, setStarts] = useState<string[]>([]);
-  const [net, setNet] = useState(1);
+  const [nets, setNets] = useState<number[]>([1]);
   const [dates, setDates] = useState<string[]>(defaults?.date ? [defaults.date] : []);
   const [partnerId, setPartnerId] = useState("");
   const [np, setNp] = useState({ contactName: "", orgName: "", email: "", phone: "" });
@@ -29,6 +29,7 @@ export function AdminBookingForm({ blocks, partners, defaults }: { blocks: Partn
   const [who, setWho] = useState({ ageGroup: "", ability: "", gender: "" });
   const [terms, setTerms] = useState<"termly" | "monthly">("termly");
   const [sendInvoice, setSendInvoice] = useState(true);
+  const [separately, setSeparately] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -39,12 +40,13 @@ export function AdminBookingForm({ blocks, partners, defaults }: { blocks: Partn
     if (d) setDay(d);
   };
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v].sort());
-  const total = starts.length * dates.length * (PARTNER_RATE_PENCE + (machine ? BOWLING_MACHINE_PENCE : 0));
+  const total = starts.length * dates.length * nets.length * PARTNER_RATE_PENCE + (machine ? starts.length * dates.length * BOWLING_MACHINE_PENCE * nets.length : 0);
+  const invoiceNow = sendInvoice && !separately;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg(null);
-    const ask = sendInvoice ? `Book and email an invoice for ${formatPrice(total)}?` : "Save this as a booking request?";
+    const ask = separately ? "Book these nets? No invoice is sent from here." : invoiceNow ? `Book and email an invoice for ${formatPrice(total)}?` : "Save this as a booking request?";
     if (!window.confirm(ask)) return;
     setBusy(true);
     const res = await fetch("/api/admin/partners/bookings", {
@@ -56,7 +58,7 @@ export function AdminBookingForm({ blocks, partners, defaults }: { blocks: Partn
         blockId,
         day,
         starts,
-        net,
+        nets,
         dates,
         bowlingMachine: machine,
         machineCoach: coach || undefined,
@@ -64,7 +66,8 @@ export function AdminBookingForm({ blocks, partners, defaults }: { blocks: Partn
         ability: who.ability || undefined,
         gender: who.gender || undefined,
         terms,
-        sendInvoice,
+        sendInvoice: invoiceNow,
+        invoicedSeparately: separately,
       }),
     });
     const json = await res.json().catch(() => ({}));
@@ -73,7 +76,7 @@ export function AdminBookingForm({ blocks, partners, defaults }: { blocks: Partn
       const first = json.errors ? Object.values(json.errors)[0] : undefined;
       return setMsg({ ok: false, text: (first as string) ?? json.message ?? "Something went wrong." });
     }
-    setMsg({ ok: true, text: sendInvoice ? "Booked — the invoice has been emailed." : "Saved as a booking request." });
+    setMsg({ ok: true, text: separately ? "Booked — invoice it from the Invoices page." : invoiceNow ? "Booked — the invoice has been emailed." : "Saved as a booking request." });
     setStarts([]);
     setDates([]);
     router.refresh();
@@ -99,14 +102,18 @@ export function AdminBookingForm({ blocks, partners, defaults }: { blocks: Partn
           </select>
         </div>
         <div>
-          <label htmlFor="ab-day" className="label">Day and net</label>
+          <label htmlFor="ab-day" className="label">Day and nets</label>
           <div className="mt-1 flex gap-2">
             <select id="ab-day" value={day} onChange={(e) => reset(blockId, e.target.value as PartnerDay)} className="field !mt-0">
               {days.map((d) => <option key={d}>{d}</option>)}
             </select>
-            <select aria-label="Net" value={net} onChange={(e) => setNet(Number(e.target.value))} className="field !mt-0 max-w-[6.5rem]">
-              {[1, 2, 3].map((n) => <option key={n} value={n}>Net {n}</option>)}
-            </select>
+            <span className="flex gap-1" role="group" aria-label="Nets">
+              {[1, 2, 3].map((n) => (
+                <button key={n} type="button" aria-pressed={nets.includes(n)} onClick={() => setNets(nets.includes(n) ? nets.filter((x) => x !== n) : [...nets, n].sort())} className={chip(nets.includes(n))}>
+                  Net {n}
+                </button>
+              ))}
+            </span>
           </div>
         </div>
       </div>
@@ -164,14 +171,15 @@ export function AdminBookingForm({ blocks, partners, defaults }: { blocks: Partn
         {machine && <input value={coach} onChange={(e) => setCoach(e.target.value)} placeholder="Level 2 coach operating it" className="field !mt-0 max-w-xs" />}
         <label className="flex items-center gap-2"><input type="radio" checked={terms === "termly"} onChange={() => setTerms("termly")} /> One invoice</label>
         <label className="flex items-center gap-2"><input type="radio" checked={terms === "monthly"} onChange={() => setTerms("monthly")} /> Monthly</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={sendInvoice} onChange={(e) => setSendInvoice(e.target.checked)} className="h-4 w-4" /> Send the invoice now</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={invoiceNow} disabled={separately} onChange={(e) => setSendInvoice(e.target.checked)} className="h-4 w-4" /> Send the invoice now</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={separately} onChange={(e) => setSeparately(e.target.checked)} className="h-4 w-4" /> Invoiced separately (Invoices page)</label>
       </div>
 
       <div className="flex flex-wrap items-center gap-4">
-        <button type="submit" disabled={busy || !starts.length || !dates.length || !partnerId} className="rounded-full bg-navy-950 px-5 py-2.5 text-sm font-semibold text-cream disabled:opacity-50">
-          {busy ? "Saving…" : sendInvoice ? `Book and send invoice${total ? ` (${formatPrice(total)})` : ""}` : "Save booking request"}
+        <button type="submit" disabled={busy || !starts.length || !dates.length || !nets.length || !partnerId} className="rounded-full bg-navy-950 px-5 py-2.5 text-sm font-semibold text-cream disabled:opacity-50">
+          {busy ? "Saving…" : separately ? "Book nets" : invoiceNow ? `Book and send invoice${total ? ` (${formatPrice(total)})` : ""}` : "Save booking request"}
         </button>
-        <span className="text-sm text-ink-muted">{starts.length} hour{starts.length === 1 ? "" : "s"} × {dates.length} week{dates.length === 1 ? "" : "s"}</span>
+        <span className="text-sm text-ink-muted">{nets.length} net{nets.length === 1 ? "" : "s"} × {starts.length} hour{starts.length === 1 ? "" : "s"} × {dates.length} week{dates.length === 1 ? "" : "s"}</span>
         {msg && <span className={`text-sm ${msg.ok ? "text-[#1d6b3a]" : "text-[#8c1d18]"}`} role="status">{msg.text}</span>}
       </div>
     </form>

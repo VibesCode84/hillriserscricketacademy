@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     if (found?.customer && inv.number && inv.dueAt) {
       const link = `${site.url}/invoice/${inv.number}?key=${inv.key}`;
       try {
-        await sendCustomerInvoice(found.customer, { number: inv.number, totalPence: invoiceTotal(inv), dueAt: inv.dueAt, dueDays: inv.dueDays, link }, parsed.data.action === "remind");
+        await sendCustomerInvoice(found.customer, { number: inv.number, totalPence: invoiceTotal(inv), dueAt: inv.dueAt, dueDays: inv.dueDays, dueOn: inv.dueOn, link }, parsed.data.action === "remind");
       } catch (err) {
         console.error("[hillrisers] customer invoice email failed", inv.number, err);
         return NextResponse.json({ ok: false, message: "Saved, but the email couldn't be sent. Copy the link and send it yourself." }, { status: 502 });

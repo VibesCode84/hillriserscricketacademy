@@ -5,6 +5,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { hashPassword, verifyPassword } from "./password";
 import { INVOICE_DUE_HOURS, invoiceNumber } from "../../data/invoicing";
 import {
+  endOfDayLondon,
   findSlot,
   firstInvoiceMonths,
   requiredDocumentKinds,
@@ -140,6 +141,8 @@ export type NetBooking = {
   /** Balance reminder days already emailed (ISO dates) */
   remindersSent?: string[];
   status: NetBookingStatus;
+  /** Invoiced outside the booking system (Invoices page): booked without invoices here */
+  invoicedSeparately?: boolean;
   /** When HillRisers approved the request (and issued the first invoice) or declined it */
   approvedAt?: string;
   declinedAt?: string;
@@ -170,6 +173,8 @@ export type ManualInvoice = {
   notes?: string;
   /** Payment terms in days after sending (0 = due on receipt) */
   dueDays: number;
+  /** A fixed due date instead (YYYY-MM-DD, by the end of that day UK time) */
+  dueOn?: string;
   status: "draft" | "sent" | "paid" | "void";
   /** Secret for the customer's view link */
   key: string;
@@ -640,6 +645,16 @@ export class PartnerStore {
     });
   }
 
+  /** Admin: a request that's invoiced separately (Invoices page) is booked straight away, with no invoice here */
+  bookInvoicedSeparately(bookingId: string) {
+    return this.tx((d) => {
+      const b = d.bookings.find((x) => x.id === bookingId);
+      if (!b || b.status !== "requested") return undefined;
+      Object.assign(b, { status: "confirmed", invoicedSeparately: true, plan: "termly", approvedAt: now() });
+      return b;
+    });
+  }
+
   /** Admin declines a booking request: the nets are released */
   decline(bookingId: string) {
     return this.tx<{ ok: true; booking: NetBooking } | { ok: false; message: string }>((d) => {
@@ -668,16 +683,16 @@ export class PartnerStore {
   }
 
   /** Creates or updates a draft invoice */
-  saveDraftInvoice(input: { id?: string; customerId: string; lines: InvoiceLine[]; notes?: string; dueDays: number }) {
+  saveDraftInvoice(input: { id?: string; customerId: string; lines: InvoiceLine[]; notes?: string; dueDays: number; dueOn?: string }) {
     return this.tx<{ ok: true; invoice: ManualInvoice } | { ok: false; message: string }>((d) => {
       if (!d.customers?.some((c) => c.id === input.customerId)) return { ok: false, message: "Choose a customer." };
       const existing = input.id ? d.manualInvoices?.find((i) => i.id === input.id) : undefined;
       if (existing) {
         if (existing.status !== "draft") return { ok: false, message: "Only drafts can be edited." };
-        Object.assign(existing, { customerId: input.customerId, lines: input.lines, notes: input.notes, dueDays: input.dueDays });
+        Object.assign(existing, { customerId: input.customerId, lines: input.lines, notes: input.notes, dueDays: input.dueDays, dueOn: input.dueOn });
         return { ok: true, invoice: existing };
       }
-      const inv: ManualInvoice = { id: randomUUID(), customerId: input.customerId, lines: input.lines, notes: input.notes, dueDays: input.dueDays, status: "draft", key: newToken(), createdAt: now() };
+      const inv: ManualInvoice = { id: randomUUID(), customerId: input.customerId, lines: input.lines, notes: input.notes, dueDays: input.dueDays, dueOn: input.dueOn, status: "draft", key: newToken(), createdAt: now() };
       d.manualInvoices = [...(d.manualInvoices ?? []), inv];
       return { ok: true, invoice: inv };
     });
@@ -695,8 +710,10 @@ export class PartnerStore {
       if (action === "send") {
         if (inv.status !== "draft") return { ok: false, message: "This invoice has already been sent." };
         if (!inv.lines.length || invoiceTotal(inv) <= 0) return { ok: false, message: "Add at least one line with an amount." };
+        const dueAt = inv.dueOn ? endOfDayLondon(inv.dueOn).getTime() - 60_000 : at + inv.dueDays * 86_400_000;
+        if (dueAt < at) return { ok: false, message: "The due date has passed. Choose a later date." };
         d.invoiceSeq = (d.invoiceSeq ?? 0) + 1;
-        Object.assign(inv, { number: invoiceNumber(d.invoiceSeq), status: "sent", issuedAt: iso, dueAt: new Date(at + inv.dueDays * 86_400_000).toISOString() });
+        Object.assign(inv, { number: invoiceNumber(d.invoiceSeq), status: "sent", issuedAt: iso, dueAt: new Date(dueAt).toISOString() });
       } else if (action === "paid") {
         if (inv.status !== "sent") return { ok: false, message: "Only sent invoices can be marked as paid." };
         Object.assign(inv, { status: "paid", paidAt: paidOn ? new Date(`${paidOn}T12:00:00Z`).toISOString() : iso });

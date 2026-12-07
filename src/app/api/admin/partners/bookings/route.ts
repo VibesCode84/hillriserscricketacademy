@@ -25,19 +25,21 @@ export async function POST(req: Request) {
   const r = await store.reserve({
     partnerId: partnerId!,
     blockId: v.blockId,
-    items: v.starts.map((start) => ({
-      slotKey: slotKey(v.blockId, { day: v.day, start }, v.net),
+    items: v.starts.flatMap((start) => v.nets.map((net) => ({
+      slotKey: slotKey(v.blockId, { day: v.day, start }, net),
       bowlingMachine: v.bowlingMachine,
       ageGroup: v.ageGroup,
       ability: v.ability,
       gender: v.gender,
       dates: v.dates,
-    })),
+    }))),
     machineCoach: v.machineCoach,
     terms: v.terms,
   });
   if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: r.reason === "taken" ? 409 : 400 });
-  if (v.sendInvoice) {
+  if (v.invoicedSeparately) {
+    await store.bookInvoicedSeparately(r.booking.id);
+  } else if (v.sendInvoice) {
     const a = await approveRequest(r.booking.id);
     if (!a.ok) return NextResponse.json({ ok: false, message: `Booking saved as a request, but the invoice wasn't sent: ${a.message}` }, { status: 409 });
   }
