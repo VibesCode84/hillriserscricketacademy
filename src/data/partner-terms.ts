@@ -12,7 +12,7 @@ export const partnerTerms = [
   { t: "Safeguarding and documents", b: "You must hold, and upload, a current coaching qualification, enhanced DBS check, safeguarding training and public liability insurance for everyone coaching in your sessions. HillRisers reviews documents and may cancel a booking if they are missing or invalid." },
   { t: "Session details", b: "For each session you book, you must tell us the age group, ability and gender of the players you are providing for. Let us know before making any change." },
   { t: "Your sessions and liability", b: "As the hirer, you are responsible and liable for your sessions, your participants, their supervision and their safety during your booking, and for any loss or damage you cause. Leave the net as you found it, and arrive and leave within your booked time." },
-  { t: "Setting up", b: "You are responsible for setting up and packing away the nets for your sessions. Play is directly on the sports hall floor (there are no mats)." },
+  { t: "Setting up", b: "You are responsible for setting up and packing away the nets for your sessions." },
   { t: "Building access", b: "We will give you a code to access the building. Only share it with those who need it for your sessions." },
   { t: "Parking", b: "Your attendees must park in the designated car park. Coaches have a separate car park." },
   { t: "Venue rules", b: "You must follow John Lyon School's site rules and any instructions from HillRisers or school staff." },
