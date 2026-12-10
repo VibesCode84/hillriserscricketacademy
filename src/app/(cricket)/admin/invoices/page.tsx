@@ -5,6 +5,7 @@ import { daysAgo, ukDateTime } from "@/data/invoicing";
 import { getPartnerStore } from "@/lib/partners/store";
 import { ledger, statusLabel, type LedgerStatus } from "@/lib/invoices/ledger";
 import { CustomerForm } from "@/components/invoices/CustomerForm";
+import { SendAgreementForm } from "@/components/agreements/SendAgreementForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Invoices" };
@@ -28,7 +29,7 @@ const day = (iso?: string) => (iso ? ukDateTime(iso, "short").replace(/^\S+ /, "
 
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ show?: string; type?: string }> }) {
   const sp = await searchParams;
-  const [rows, customers] = await Promise.all([ledger(), getPartnerStore().listCustomers()]);
+  const [rows, customers, agreements] = await Promise.all([ledger(), getPartnerStore().listCustomers(), getPartnerStore().listAgreements()]);
   const filter = filters.find((f) => f.key === sp.show) ?? filters[0];
   const type = sp.type === "partner" || sp.type === "invoice" ? sp.type : undefined;
   const shown = rows.filter((r) => filter.match(r.status) && (!type || r.source === type));
@@ -97,6 +98,41 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         )}
       </div>
       <p className="mt-2 text-xs text-ink-muted">Partner booking invoices are marked as paid on the Delivery partners page.</p>
+
+      <section className="mt-12">
+        <h2 className="text-2xl">Documents to agree</h2>
+        <p className="mt-1 text-sm text-ink-muted">Send a PDF, such as booking terms. They get a private link to read it and press &ldquo;I agree&rdquo;, and you get an email when they do.</p>
+        {agreements.length > 0 && (
+          <div className="mt-4 overflow-x-auto rounded-2xl border border-navy-950/10 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-navy-950/10 text-xs uppercase tracking-wider text-ink-muted">
+                <tr><th className="px-4 py-3">Document</th><th className="px-4 py-3">Sent to</th><th className="px-4 py-3">Sent</th><th className="px-4 py-3">Status</th></tr>
+              </thead>
+              <tbody className="divide-y divide-navy-950/10">
+                {agreements.map((a) => (
+                  <tr key={a.id}>
+                    <td className="px-4 py-3">
+                      <a href={`/api/agreements/${a.id}/file?key=${a.key}`} target="_blank" rel="noreferrer" className="font-semibold underline">{a.title}</a>
+                    </td>
+                    <td className="px-4 py-3">{a.customer?.name ?? "?"}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{day(a.sentAt)}</td>
+                    <td className="px-4 py-3">
+                      {a.agreedAt ? (
+                        <span className="rounded-full bg-[#e3f3e8] px-2.5 py-0.5 text-xs font-semibold text-[#1d6b3a]">Agreed by {a.agreedName} · {day(a.agreedAt)}</span>
+                      ) : a.viewedAt ? (
+                        <span className="rounded-full bg-[#fff4d6] px-2.5 py-0.5 text-xs font-semibold text-[#7a5a00]">Opened {day(a.viewedAt)} · not agreed yet</span>
+                      ) : (
+                        <span className="rounded-full bg-cream-200 px-2.5 py-0.5 text-xs font-semibold text-ink-muted">Not opened yet</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="mt-4"><SendAgreementForm customers={customers} /></div>
+      </section>
 
       <section className="mt-12">
         <h2 className="text-2xl">Customers</h2>

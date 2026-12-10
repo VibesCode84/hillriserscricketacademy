@@ -450,3 +450,27 @@ ${signOff}
 
 /** "13 December 2026" (UK time) */
 const ukDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });
+
+/* ── Documents sent for agreement ───────────────────────────────────────── */
+
+/** A document (e.g. booking terms) to read and agree to, from a private link */
+export async function sendAgreementEmail(c: { name: string; contactName?: string; email: string }, a: { title: string; link: string }) {
+  await send({
+    to: c.email,
+    subject: `${a.title}: please read and confirm`,
+    text: `Hi ${(c.contactName ?? c.name).split(" ")[0]},
+
+Please read "${a.title}" and confirm you agree:
+${a.link}
+
+Any questions, just reply to this email.
+
+${signOff}
+`,
+  });
+}
+
+/** Tells HillRisers a document has been agreed to */
+export async function notifyAgreed(c: { name: string }, a: { title: string; agreedName?: string; agreedAt?: string }) {
+  await notifyAcademy(`Agreed: ${a.title} — ${c.name}`, `${a.agreedName ?? "Someone"} agreed to "${a.title}" for ${c.name}${a.agreedAt ? ` at ${a.agreedAt}` : ""}.\n\nSee ${site.url}/admin/invoices`);
+}

@@ -321,6 +321,28 @@ for (const [name, make] of [
     assert.equal(found?.customer?.email, "raj@example.com");
   });
 
+  test(`${name}: a document sent for agreement: private link, opened, agreed once`, async () => {
+    const store = make();
+    const { partner: p } = await store.createPartner({ ...partner, orgName: "Bessborough Cricket Club", contactName: "Raj Kanagaraj", email: "raj@example.com" });
+    assert.ok(p);
+    const pdf = new TextEncoder().encode("%PDF-1.4 test");
+    assert.equal(await store.addAgreement({ customerId: "nobody", title: "Terms", filename: "t.pdf", size: pdf.length }, pdf), undefined);
+    const a = await store.addAgreement({ customerId: p.id, title: "Booking terms", filename: "terms.pdf", size: pdf.length }, pdf);
+    assert.ok(a);
+    assert.equal(await store.agreementByKey(a.id, "wrong"), undefined);
+    const found = await store.agreementByKey(a.id, a.key);
+    assert.equal(found?.customer?.name, "Bessborough Cricket Club");
+    assert.deepEqual(await store.agreementFile(a.id), pdf);
+    await store.markAgreementViewed(a.id);
+    assert.equal((await store.agreeTo(a.id, "wrong", "Raj")).ok, false);
+    const r1 = await store.agreeTo(a.id, a.key, " Raj Kanagaraj ");
+    assert.ok(r1.ok && r1.first && r1.agreement.agreedName === "Raj Kanagaraj");
+    const r2 = await store.agreeTo(a.id, a.key, "Someone else");
+    assert.ok(r2.ok && !r2.first && r2.agreement.agreedName === "Raj Kanagaraj");
+    const listed = (await store.listAgreements())[0];
+    assert.ok(listed.viewedAt && listed.agreedAt);
+  });
+
   test(`${name}: partner enquiries are stored and can be marked dealt with`, async () => {
     const store = make();
     const e = await store.addEnquiry({ name: "Jo", email: "jo@example.com", message: "Can we talk about Sundays?" });

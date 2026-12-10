@@ -196,7 +196,26 @@ export type ManualInvoice = {
 
 export const invoiceTotal = (inv: Pick<ManualInvoice, "lines">) => inv.lines.reduce((n, l) => n + Math.round(l.quantity * l.unitPence), 0);
 
+/**
+ * A document sent from admin for the recipient to read and agree to (e.g. booking terms): a PDF they open
+ * from a private link, with an "I agree" button.
+ */
+export type Agreement = {
+  id: string;
+  /** Customer or partner id (see billable) */
+  customerId: string;
+  title: string;
+  filename: string;
+  size: number;
+  key: string;
+  sentAt: string;
+  viewedAt?: string;
+  agreedAt?: string;
+  agreedName?: string;
+};
+
 type Data = {
+  agreements?: Agreement[];
   partners: Partner[];
   documents: PartnerDocument[];
   bookings: NetBooking[];
@@ -765,6 +784,57 @@ export class PartnerStore {
   async allPartnerInvoices() {
     const d = await this.read();
     return d.bookings.flatMap((b) => (b.invoices ?? []).map((invoice) => ({ invoice, booking: view(b), partner: d.partners.find((p) => p.id === b.partnerId) })));
+  }
+
+  /* Documents sent for agreement */
+
+  async addAgreement(meta: Pick<Agreement, "customerId" | "title" | "filename" | "size">, bytes: Uint8Array) {
+    const id = randomUUID();
+    await this.backend.putBlob(id, bytes);
+    return this.tx<Agreement | undefined>((d) => {
+      if (!billable(d).some((c) => c.id === meta.customerId)) return undefined;
+      const a: Agreement = { ...meta, id, key: newToken(), sentAt: now() };
+      d.agreements = [...(d.agreements ?? []), a];
+      return a;
+    });
+  }
+
+  async listAgreements() {
+    const d = await this.read();
+    return [...(d.agreements ?? [])]
+      .sort((a, b) => b.sentAt.localeCompare(a.sentAt))
+      .map((a) => ({ ...a, customer: billable(d).find((c) => c.id === a.customerId) }));
+  }
+
+  /** The recipient's view: the id and its secret key must both match */
+  async agreementByKey(id: string, key: string | undefined) {
+    const d = await this.read();
+    const a = d.agreements?.find((x) => x.id === id && x.key === key);
+    return a && { agreement: a, customer: billable(d).find((c) => c.id === a.customerId) };
+  }
+
+  async agreementFile(id: string) {
+    return this.backend.getBlob(id);
+  }
+
+  /** Records the first time the recipient opens it */
+  markAgreementViewed(id: string) {
+    return this.tx((d) => {
+      const a = d.agreements?.find((x) => x.id === id);
+      if (a && !a.viewedAt) a.viewedAt = now();
+      return a;
+    });
+  }
+
+  /** The recipient agrees (once) */
+  agreeTo(id: string, key: string, name: string) {
+    return this.tx<{ ok: true; agreement: Agreement; first: boolean } | { ok: false }>((d) => {
+      const a = d.agreements?.find((x) => x.id === id && x.key === key);
+      if (!a) return { ok: false };
+      if (a.agreedAt) return { ok: true, agreement: a, first: false };
+      Object.assign(a, { agreedAt: now(), agreedName: name.trim(), viewedAt: a.viewedAt ?? now() });
+      return { ok: true, agreement: a, first: true };
+    });
   }
 
   /* Enquiries */
