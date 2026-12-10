@@ -388,7 +388,7 @@ Booking reference: ${b.reference}
 
 Before your first session:
 • We'll send you the building access code. Please only share it with those who need it for your sessions.
-• Your attendees must park in the Oakfield Building car park. If it is full, there is on-street parking on Lower Road and Middle Road. Coaches have a separate car park.
+• Everyone, including coaches, must park in the Oakfield Building car park. If it is full, there is on-street parking on Lower Road and Middle Road.
 • You set up and pack away the nets.
 • Upload your coaching documents (qualifications, DBS, safeguarding, insurance) in your account, if you haven't already.
 
