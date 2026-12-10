@@ -157,7 +157,15 @@ export type NetBooking = {
 export type PartnerEnquiry = { id: string; name: string; email: string; phone?: string; orgName?: string; message: string; createdAt: string; partnerId?: string; handledAt?: string };
 
 /** Someone HillRisers invoices directly (e.g. Eagles Netball Club) */
-export type Customer = { id: string; name: string; contactName?: string; email: string; address?: string; createdAt: string };
+export type Customer = { id: string; name: string; contactName?: string; email: string; address?: string; createdAt: string; /** A partner account, billed as a customer */ partner?: boolean };
+
+/** Everyone who can be invoiced from the Invoices page: customers, and partner accounts */
+function billable(d: Data): Customer[] {
+  return [
+    ...(d.customers ?? []),
+    ...d.partners.map((p) => ({ id: p.id, name: p.orgName, contactName: p.orgName !== p.contactName ? p.contactName : undefined, email: p.email, createdAt: p.createdAt, partner: true })),
+  ];
+}
 
 export type InvoiceLine = { description: string; quantity: number; unitPence: number };
 
@@ -678,14 +686,15 @@ export class PartnerStore {
     });
   }
 
+  /** Customers and partner accounts, by name */
   async listCustomers() {
-    return [...((await this.read()).customers ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+    return billable(await this.read()).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Creates or updates a draft invoice */
   saveDraftInvoice(input: { id?: string; customerId: string; lines: InvoiceLine[]; notes?: string; dueDays: number; dueOn?: string }) {
     return this.tx<{ ok: true; invoice: ManualInvoice } | { ok: false; message: string }>((d) => {
-      if (!d.customers?.some((c) => c.id === input.customerId)) return { ok: false, message: "Choose a customer." };
+      if (!billable(d).some((c) => c.id === input.customerId)) return { ok: false, message: "Choose a customer." };
       const existing = input.id ? d.manualInvoices?.find((i) => i.id === input.id) : undefined;
       if (existing) {
         if (existing.status !== "draft") return { ok: false, message: "Only drafts can be edited." };
@@ -742,14 +751,14 @@ export class PartnerStore {
   async getManualInvoice(id: string) {
     const d = await this.read();
     const invoice = d.manualInvoices?.find((i) => i.id === id);
-    return invoice && { invoice, customer: d.customers?.find((c) => c.id === invoice.customerId) };
+    return invoice && { invoice, customer: billable(d).find((c) => c.id === invoice.customerId) };
   }
 
   /** The customer's view link: the number and its secret key must both match */
   async manualInvoiceByNumber(number: string, key?: string) {
     const d = await this.read();
     const invoice = d.manualInvoices?.find((i) => i.number === number && (key === undefined || i.key === key));
-    return invoice && { invoice, customer: d.customers?.find((c) => c.id === invoice.customerId) };
+    return invoice && { invoice, customer: billable(d).find((c) => c.id === invoice.customerId) };
   }
 
   /** Every partner booking invoice, for the admin ledger */

@@ -100,9 +100,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
       <section className="mt-12">
         <h2 className="text-2xl">Customers</h2>
+        <p className="mt-1 text-sm text-ink-muted">Partner accounts can be invoiced too: choose them by name on a new invoice.</p>
         {customers.length > 0 && (
           <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-            {customers.map((c) => (
+            {customers.filter((c) => !c.partner).map((c) => (
               <li key={c.id} className="rounded-2xl border border-navy-950/10 bg-white p-4 text-sm">
                 <strong>{c.name}</strong>
                 <span className="block text-ink-muted">{[c.contactName, c.email].filter(Boolean).join(" · ")}</span>

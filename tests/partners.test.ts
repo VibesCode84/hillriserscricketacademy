@@ -307,6 +307,20 @@ for (const [name, make] of [
     assert.ok(o && (await store.reserve({ partnerId: o.id, blockId: spring.id, items: [{ slotKey: slotKey(spring.id, sun("15:00"), 2), bowlingMachine: false, dates: ["2027-02-07"] }] })).ok);
   });
 
+  test(`${name}: a partner account can be invoiced from the Invoices page`, async () => {
+    const store = make();
+    const { partner: p } = await store.createPartner({ ...partner, orgName: "Bessborough Cricket Club", contactName: "Raj Kanagaraj", email: "raj@example.com" });
+    assert.ok(p);
+    const c = (await store.listCustomers()).find((x) => x.id === p.id);
+    assert.ok(c?.partner && c.name === "Bessborough Cricket Club" && c.contactName === "Raj Kanagaraj");
+    const d = await store.saveDraftInvoice({ customerId: p.id, lines: [{ description: "Deposit (one session)", quantity: 1, unitPence: 19800 }], dueDays: 0 });
+    assert.ok(d.ok);
+    const sent = await store.invoiceAction(d.invoice.id, "send");
+    assert.ok(sent.ok);
+    const found = await store.manualInvoiceByNumber(sent.invoice.number!, sent.invoice.key);
+    assert.equal(found?.customer?.email, "raj@example.com");
+  });
+
   test(`${name}: partner enquiries are stored and can be marked dealt with`, async () => {
     const store = make();
     const e = await store.addEnquiry({ name: "Jo", email: "jo@example.com", message: "Can we talk about Sundays?" });

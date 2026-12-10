@@ -68,7 +68,7 @@ export function InvoiceEditor({ customers, invoice }: { customers: Customer[]; i
           <label htmlFor="inv-customer" className="label">Customer</label>
           <select id="inv-customer" value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="field">
             <option value="">Choose…</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}{c.partner ? " (partner)" : ""}</option>)}
           </select>
           {customers.length === 0 && <p className="hint">Add a customer on the Invoices page first.</p>}
         </div>
